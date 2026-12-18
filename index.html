@@ -603,6 +603,11 @@ const IconMail = (p) => <Icon {...p} d={<><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1
 const IconChart = (p) => <Icon {...p} d={<><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></>} />
 const IconHistory = (p) => <Icon {...p} d={<><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></>} />
 const IconCopy = (p) => <Icon {...p} d={<><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></>} />
+const IconPatient = (p) => <Icon {...p} d={<><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></>} />
+const IconCalendar = (p) => <Icon {...p} d={<><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></>} />
+const IconList = (p) => <Icon {...p} d={<><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></>} />
+const IconChevronRight = (p) => <Icon {...p} d={<polyline points="9 18 15 12 9 6"/>} />
+const IconChevronLeft = (p) => <Icon {...p} d={<polyline points="15 18 9 12 15 6"/>} />
 
 // ============ Main App ============
 function App() {
@@ -617,6 +622,8 @@ function App() {
   const [items, setItems] = useState([]);
   const [invoices, setInvoices] = useState([]);
   const [receipts, setReceipts] = useState([]);
+  const [patients, setPatients] = useState([]);
+  const [appointments, setAppointments] = useState([]);
   const [counters, setCounters] = useState({ invoice: 1000, receipt: 2000 });
   const [lastBackup, setLastBackup] = useState(null);
   const [dismissedBackup, setDismissedBackup] = useState(false);
@@ -632,6 +639,8 @@ function App() {
       setItems(d.items || []);
       setInvoices(d.invoices || []);
       setReceipts(d.receipts || []);
+      setPatients(d.patients || []);
+      setAppointments(d.appointments || []);
       setCounters(d.counters || { invoice: 1000, receipt: 2000 });
       setLastBackup(d.lastBackup || null);
       saveLocalCache(d);
@@ -647,6 +656,8 @@ function App() {
         setItems(cache.items || []);
         setInvoices(cache.invoices || []);
         setReceipts(cache.receipts || []);
+        setPatients(cache.patients || []);
+        setAppointments(cache.appointments || []);
         setCounters(cache.counters || { invoice: 1000, receipt: 2000 });
         setLastBackup(cache.lastBackup || null);
         setLoaded(true);
@@ -669,7 +680,7 @@ function App() {
   // Debounced save — waits 1.5s after last change, then saves to remote
   useEffect(() => {
     if (!loaded || needsSetup) return;
-    const data = { business, clients, items, invoices, receipts, counters, lastBackup };
+    const data = { business, clients, items, invoices, receipts, patients, appointments, counters, lastBackup };
     saveLocalCache(data); // always cache immediately
     const timer = setTimeout(async () => {
       setSyncStatus('saving');
@@ -684,7 +695,7 @@ function App() {
       }
     }, 1500);
     return () => clearTimeout(timer);
-  }, [business, clients, items, invoices, receipts, counters, lastBackup, loaded, needsSetup]);
+  }, [business, clients, items, invoices, receipts, patients, appointments, counters, lastBackup, loaded, needsSetup]);
 
   const paidByInvoice = useMemo(() => {
     const map = {};
@@ -695,7 +706,7 @@ function App() {
   const getInvoiceTotal = (inv) => (inv.lines || []).reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.price) || 0), 0);
 
   const exportBackup = () => {
-    const data = { business, clients, items, invoices, receipts, counters, exportedAt: new Date().toISOString() };
+    const data = { business, clients, items, invoices, receipts, patients, appointments, counters, exportedAt: new Date().toISOString() };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -717,6 +728,8 @@ function App() {
         if (data.items) setItems(data.items);
         if (data.invoices) setInvoices(data.invoices);
         if (data.receipts) setReceipts(data.receipts);
+        if (data.patients) setPatients(data.patients);
+        if (data.appointments) setAppointments(data.appointments);
         if (data.counters) setCounters(data.counters);
         if (data.lastBackup) setLastBackup(data.lastBackup);
         alert('הגיבוי נטען בהצלחה');
@@ -736,6 +749,8 @@ function App() {
   const navItems = [
     { id: 'home', label: 'בית', Icon: IconHome },
     { id: 'clients', label: 'לקוחות', Icon: IconUsers },
+    { id: 'patients', label: 'מטופלים', Icon: IconPatient },
+    { id: 'appointments', label: 'פגישות', Icon: IconCalendar },
     { id: 'invoices', label: 'חשבוניות', Icon: IconFile },
     { id: 'receipts', label: 'קבלות', Icon: IconReceipt },
     { id: 'reports', label: 'דוחות', Icon: IconChart },
@@ -800,12 +815,14 @@ function App() {
       )}
 
       {tab === 'home' && <HomeTab {...{ clients, invoices, receipts, paidByInvoice, getInvoiceTotal, setTab }} />}
-      {tab === 'clients' && <ClientsTab {...{ clients, setClients, invoices, receipts, paidByInvoice, getInvoiceTotal, business }} />}
+      {tab === 'clients' && <ClientsTab {...{ clients, setClients, invoices, receipts, patients, appointments, setAppointments, items, counters, setCounters, setInvoices, paidByInvoice, getInvoiceTotal, business }} />}
+      {tab === 'patients' && <PatientsTab {...{ patients, setPatients, clients, items, appointments }} />}
+      {tab === 'appointments' && <AppointmentsTab {...{ appointments, setAppointments, patients, clients, items }} />}
       {tab === 'invoices' && <InvoicesTab {...{ invoices, setInvoices, clients, items, receipts, paidByInvoice, getInvoiceTotal, counters, setCounters, business }} />}
       {tab === 'receipts' && <ReceiptsTab {...{ receipts, setReceipts, invoices, clients, counters, setCounters, getInvoiceTotal, paidByInvoice, business }} />}
       {tab === 'reports' && <ReportsTab {...{ invoices, receipts, clients, paidByInvoice, getInvoiceTotal, business }} />}
       {tab === 'items' && <ItemsTab {...{ items, setItems }} />}
-      {tab === 'settings' && <SettingsTab {...{ business, setBusiness, counters, setCounters, clients, items, invoices, receipts, setClients, setItems, setInvoices, setReceipts, lastBackup }} />}
+      {tab === 'settings' && <SettingsTab {...{ business, setBusiness, counters, setCounters, clients, items, invoices, receipts, patients, appointments, setClients, setItems, setInvoices, setReceipts, setPatients, setAppointments, lastBackup }} />}
     </div>
   );
 }
@@ -1249,12 +1266,13 @@ function SettingsTab({ business, setBusiness, counters, setCounters, clients, it
 }
 
 // ============ Clients ============
-function ClientsTab({ clients, setClients, invoices, receipts, paidByInvoice, getInvoiceTotal, business }) {
+function ClientsTab({ clients, setClients, invoices, receipts, patients, appointments, setAppointments, items, counters, setCounters, setInvoices, paidByInvoice, getInvoiceTotal, business }) {
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState(null);
   const [viewingHistory, setViewingHistory] = useState(null);
   const [viewingInvoice, setViewingInvoice] = useState(null);
   const [viewingReceipt, setViewingReceipt] = useState(null);
+  const [monthlyInvoiceFor, setMonthlyInvoiceFor] = useState(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -1312,7 +1330,12 @@ function ClientsTab({ clients, setClients, invoices, receipts, paidByInvoice, ge
               <div key={c.id} className="card">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
                   <div style={{ flex: 1, minWidth: 200 }}>
-                    <div style={{ fontWeight: 500, fontSize: 15 }}>{c.name}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <span style={{ fontWeight: 500, fontSize: 15 }}>{c.name}</span>
+                      {c.type === 'institutional' && (
+                        <span className="badge" style={{ background: 'var(--primary-light)', color: 'var(--primary-text)' }}>מוסדי</span>
+                      )}
+                    </div>
                     <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                       {c.taxId && <span>ת.ז./ח.פ.: {c.taxId}</span>}
                       {c.phone && <span>טלפון: {c.phone}</span>}
@@ -1322,10 +1345,18 @@ function ClientsTab({ clients, setClients, invoices, receipts, paidByInvoice, ge
                     {(cnt.inv > 0 || cnt.rec > 0) && (
                       <div style={{ fontSize: 12, color: 'var(--text-faint)', marginTop: 4 }}>
                         {cnt.inv} חשבוניות • {cnt.rec} קבלות
+                        {c.type === 'institutional' && (
+                          <> • {patients.filter(p => p.clientId === c.id).length} מטופלים</>
+                        )}
                       </div>
                     )}
                   </div>
                   <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                    {c.type === 'institutional' && (
+                      <button onClick={() => setMonthlyInvoiceFor(c)} style={{ fontSize: 12, padding: '6px 10px', background: 'var(--primary-light)', borderColor: 'var(--primary)', color: 'var(--primary-text)' }}>
+                        <IconFile size={13} /> חשבון חודשי
+                      </button>
+                    )}
                     <button onClick={() => setViewingHistory(c)} style={{ fontSize: 12, padding: '6px 10px' }}><IconHistory size={13} /> היסטוריה</button>
                     <button className="icon-btn" onClick={() => setEditing(c)}><IconEdit size={13} /></button>
                     <button className="icon-btn" onClick={() => remove(c.id)}><IconTrash size={13} /></button>
@@ -1352,16 +1383,722 @@ function ClientsTab({ clients, setClients, invoices, receipts, paidByInvoice, ge
       )}
       {viewingInvoice && <InvoiceView invoice={viewingInvoice} onClose={() => setViewingInvoice(null)} paidByInvoice={paidByInvoice} getInvoiceTotal={getInvoiceTotal} business={business} />}
       {viewingReceipt && <ReceiptView receipt={viewingReceipt} onClose={() => setViewingReceipt(null)} business={business} />}
+      {monthlyInvoiceFor && (
+        <MonthlyInvoiceDialog
+          client={monthlyInvoiceFor}
+          patients={patients}
+          appointments={appointments}
+          setAppointments={setAppointments}
+          items={items}
+          invoices={invoices}
+          setInvoices={setInvoices}
+          counters={counters}
+          setCounters={setCounters}
+          onClose={() => setMonthlyInvoiceFor(null)}
+        />
+      )}
     </div>
   );
 }
 
-function ClientForm({ data, onSave, onCancel }) {
+// ============ Patients ============
+const APPT_STATUS = {
+  pending: { label: 'ממתין', color: '#b46b2a', bg: '#fbf1e1' },
+  approved: { label: 'מאושר', color: '#2e7d4f', bg: '#e4f1e8' },
+  postponed: { label: 'נדחה', color: '#7c5ca3', bg: '#efe7f5' },
+  cancelled: { label: 'בוטל', color: '#a32d2d', bg: '#fbe9e9' },
+  invoiced: { label: 'חויב', color: '#555', bg: '#eaeaea' },
+};
+
+function PatientsTab({ patients, setPatients, clients, items, appointments }) {
+  const [search, setSearch] = useState('');
+  const [editing, setEditing] = useState(null);
+  const [filterClient, setFilterClient] = useState('all');
+
+  const institutionalClients = useMemo(() => clients.filter(c => c.type === 'institutional'), [clients]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return patients
+      .filter(p => filterClient === 'all' || p.clientId === filterClient)
+      .filter(p => !q || (p.name || '').toLowerCase().includes(q) || (p.refNumber || '').includes(q));
+  }, [patients, search, filterClient]);
+
+  const save = (data) => {
+    if (!data.name || !data.name.trim()) { alert('חובה להזין שם מטופל'); return; }
+    if (!data.clientId) { alert('חובה לבחור לקוח מוסדי'); return; }
+    if (!data.itemId) { alert('חובה לבחור פריט/שירות'); return; }
+    if (data.id && patients.find(p => p.id === data.id)) {
+      setPatients(patients.map(p => p.id === data.id ? data : p));
+    } else {
+      setPatients([...patients, { ...data, id: uid(), active: true, createdAt: todayISO() }]);
+    }
+    setEditing(null);
+  };
+
+  const remove = (id) => {
+    const hasAppts = appointments.some(a => a.patientId === id);
+    if (hasAppts) {
+      if (!confirm('למטופל זה קיימות פגישות. המחיקה תסיר רק את המטופל, הפגישות יישמרו. להמשיך?')) return;
+    } else {
+      if (!confirm('למחוק מטופל זה?')) return;
+    }
+    setPatients(patients.filter(p => p.id !== id));
+  };
+
+  const toggleActive = (p) => {
+    setPatients(patients.map(x => x.id === p.id ? { ...x, active: !x.active } : x));
+  };
+
+  const clientName = (id) => (clients.find(c => c.id === id) || {}).name || '-';
+  const itemLabel = (id) => {
+    const it = items.find(i => i.id === id);
+    return it ? `${it.description}${it.price ? ` (${fmtILS(it.price)})` : ''}` : '-';
+  };
+  const apptCount = (patientId) => appointments.filter(a => a.patientId === patientId).length;
+
+  if (institutionalClients.length === 0) {
+    return (
+      <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+        <p>אין לקוחות מוסדיים.</p>
+        <p style={{ fontSize: 13 }}>בלשונית "לקוחות", צור לקוח חדש והגדר אותו כ"לקוח מוסדי" כדי להוסיף לו מטופלים.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 8, marginBottom: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
+        <div style={{ flex: 1, minWidth: 180, position: 'relative' }}>
+          <span style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-faint)' }}><IconSearch size={14} /></span>
+          <input placeholder="חיפוש לפי שם או מספר הפניה..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ paddingRight: 32 }} />
+        </div>
+        <select value={filterClient} onChange={(e) => setFilterClient(e.target.value)} style={{ maxWidth: 220 }}>
+          <option value="all">כל הלקוחות המוסדיים</option>
+          {institutionalClients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <button className="primary" onClick={() => setEditing({ name: '', refNumber: '', clientId: filterClient !== 'all' ? filterClient : '', itemId: '', active: true, notes: '' })}>
+          <IconPlus size={14} /> מטופל חדש
+        </button>
+      </div>
+
+      {filtered.length === 0 ? (
+        <p style={{ color: 'var(--text-muted)', fontSize: 14, textAlign: 'center', padding: '2rem' }}>
+          {patients.length === 0 ? 'טרם הוזנו מטופלים' : 'לא נמצאו תוצאות'}
+        </p>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {filtered.map(p => (
+            <div key={p.id} className="card" style={{ opacity: p.active === false ? 0.6 : 1 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+                <div style={{ flex: 1, minWidth: 200 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 500, fontSize: 15 }}>{p.name}</span>
+                    {p.active === false && <span className="badge" style={{ background: '#eaeaea', color: '#555' }}>לא פעיל</span>}
+                  </div>
+                  <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                    <span>לקוח: {clientName(p.clientId)}</span>
+                    {p.refNumber && <span>מס' הפניה: {p.refNumber}</span>}
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-faint)', marginTop: 4 }}>
+                    שירות: {itemLabel(p.itemId)} • {apptCount(p.id)} פגישות
+                  </div>
+                  {p.notes && <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>{p.notes}</div>}
+                </div>
+                <div style={{ display: 'flex', gap: 4 }}>
+                  <button onClick={() => toggleActive(p)} style={{ fontSize: 12, padding: '6px 10px' }}>
+                    {p.active === false ? 'הפעל' : 'השהה'}
+                  </button>
+                  <button className="icon-btn" onClick={() => setEditing(p)}><IconEdit size={13} /></button>
+                  <button className="icon-btn" onClick={() => remove(p.id)}><IconTrash size={13} /></button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {editing && <PatientForm data={editing} onSave={save} onCancel={() => setEditing(null)} clients={institutionalClients} items={items} />}
+    </div>
+  );
+}
+
+function PatientForm({ data, onSave, onCancel, clients, items }) {
   const [f, setF] = useState(data);
+  const upd = (k, v) => setF({ ...f, [k]: v });
+  return (
+    <Modal title={data.id ? 'עריכת מטופל' : 'מטופל חדש'} onClose={onCancel}>
+      <Field label="שם מטופל *"><input value={f.name || ''} onChange={(e) => upd('name', e.target.value)} /></Field>
+      <Field label="לקוח מוסדי *">
+        <select value={f.clientId || ''} onChange={(e) => upd('clientId', e.target.value)}>
+          <option value="">— בחר —</option>
+          {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      </Field>
+      <Field label="מספר הפניה"><input value={f.refNumber || ''} onChange={(e) => upd('refNumber', e.target.value)} /></Field>
+      <Field label="פריט / שירות *">
+        <select value={f.itemId || ''} onChange={(e) => upd('itemId', e.target.value)}>
+          <option value="">— בחר —</option>
+          {items.map(i => <option key={i.id} value={i.id}>{i.description}{i.price ? ` — ${fmtILS(i.price)}` : ''}</option>)}
+        </select>
+      </Field>
+      <Field label="הערות"><input value={f.notes || ''} onChange={(e) => upd('notes', e.target.value)} /></Field>
+      <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
+        <button className="primary" onClick={() => onSave(f)}><IconCheck size={14} /> שמירה</button>
+        <button onClick={onCancel}>ביטול</button>
+      </div>
+    </Modal>
+  );
+}
+
+// ============ Appointments ============
+function AppointmentsTab({ appointments, setAppointments, patients, clients, items }) {
+  const [view, setView] = useState('list'); // 'list' | 'calendar'
+  const [editing, setEditing] = useState(null);
+  const [filterStatus, setFilterStatus] = useState('all');
+  const [filterPatient, setFilterPatient] = useState('all');
+  const [filterClient, setFilterClient] = useState('all');
+  const [calCursor, setCalCursor] = useState(() => {
+    const d = new Date();
+    return { year: d.getFullYear(), month: d.getMonth() }; // month 0-11
+  });
+
+  const institutionalClients = useMemo(() => clients.filter(c => c.type === 'institutional'), [clients]);
+  const activePatients = useMemo(() => patients.filter(p => p.active !== false), [patients]);
+
+  const patientName = (id) => (patients.find(p => p.id === id) || {}).name || '-';
+  const patientClient = (id) => {
+    const p = patients.find(x => x.id === id);
+    if (!p) return null;
+    return clients.find(c => c.id === p.clientId);
+  };
+
+  const filteredAppts = useMemo(() => {
+    return appointments
+      .filter(a => filterStatus === 'all' || a.status === filterStatus)
+      .filter(a => filterPatient === 'all' || a.patientId === filterPatient)
+      .filter(a => {
+        if (filterClient === 'all') return true;
+        const p = patients.find(x => x.id === a.patientId);
+        return p && p.clientId === filterClient;
+      })
+      .sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')));
+  }, [appointments, filterStatus, filterPatient, filterClient, patients]);
+
+  const save = (data) => {
+    if (!data.patientId) { alert('חובה לבחור מטופל'); return; }
+    if (!data.date) { alert('חובה תאריך'); return; }
+    if (data.id && appointments.find(a => a.id === data.id)) {
+      setAppointments(appointments.map(a => a.id === data.id ? data : a));
+    } else {
+      // Bulk create if recurring
+      if (data._recurring) {
+        const newAppts = data._recurringDates.map(d => ({
+          id: uid(),
+          patientId: data.patientId,
+          date: d,
+          time: data.time || '',
+          status: data.status || 'pending',
+          notes: data.notes || '',
+          recurringGroupId: data._recurringGroupId,
+        }));
+        setAppointments([...appointments, ...newAppts]);
+      } else {
+        setAppointments([...appointments, { ...data, id: uid() }]);
+      }
+    }
+    setEditing(null);
+  };
+
+  const remove = (id) => {
+    if (!confirm('למחוק פגישה זו?')) return;
+    setAppointments(appointments.filter(a => a.id !== id));
+  };
+
+  const setStatus = (id, status) => {
+    setAppointments(appointments.map(a => a.id === id ? { ...a, status } : a));
+  };
+
+  if (patients.length === 0) {
+    return (
+      <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+        <p>אין מטופלים להוספת פגישות.</p>
+        <p style={{ fontSize: 13 }}>בלשונית "מטופלים", הוסף מטופלים ללקוח מוסדי כדי לקבוע פגישות.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 8, marginBottom: '1rem', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', gap: 4 }}>
+          <button onClick={() => setView('list')} className={view === 'list' ? 'primary' : ''}>
+            <IconList size={13} /> רשימה
+          </button>
+          <button onClick={() => setView('calendar')} className={view === 'calendar' ? 'primary' : ''}>
+            <IconCalendar size={13} /> לוח שנה
+          </button>
+        </div>
+        <button className="primary" onClick={() => setEditing({ patientId: filterPatient !== 'all' ? filterPatient : '', date: todayISO(), time: '', status: 'pending', notes: '' })}>
+          <IconPlus size={14} /> פגישה חדשה
+        </button>
+      </div>
+
+      {view === 'list' && (
+        <>
+          <div style={{ display: 'flex', gap: 8, marginBottom: '1rem', flexWrap: 'wrap' }}>
+            <select value={filterClient} onChange={(e) => { setFilterClient(e.target.value); setFilterPatient('all'); }} style={{ flex: 1, minWidth: 140 }}>
+              <option value="all">כל הלקוחות</option>
+              {institutionalClients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            <select value={filterPatient} onChange={(e) => setFilterPatient(e.target.value)} style={{ flex: 1, minWidth: 140 }}>
+              <option value="all">כל המטופלים</option>
+              {patients.filter(p => filterClient === 'all' || p.clientId === filterClient).map(p => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+            <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} style={{ flex: 1, minWidth: 120 }}>
+              <option value="all">כל הסטטוסים</option>
+              {Object.entries(APPT_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+            </select>
+          </div>
+
+          {filteredAppts.length === 0 ? (
+            <p style={{ color: 'var(--text-muted)', fontSize: 14, textAlign: 'center', padding: '2rem' }}>אין פגישות תואמות</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {filteredAppts.map(a => {
+                const st = APPT_STATUS[a.status] || APPT_STATUS.pending;
+                const cli = patientClient(a.patientId);
+                return (
+                  <div key={a.id} className="card" style={{ padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <div style={{ flex: 1, minWidth: 180 }}>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 500 }}>{fmtDate(a.date)}{a.time ? ` • ${a.time}` : ''}</span>
+                        <span className="badge" style={{ background: st.bg, color: st.color }}>{st.label}</span>
+                      </div>
+                      <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
+                        {patientName(a.patientId)}{cli ? ` • ${cli.name}` : ''}
+                      </div>
+                      {a.notes && <div style={{ fontSize: 12, color: 'var(--text-faint)', marginTop: 2 }}>{a.notes}</div>}
+                    </div>
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                      {a.status !== 'invoiced' && (
+                        <select value={a.status || 'pending'} onChange={(e) => setStatus(a.id, e.target.value)} style={{ width: 'auto', fontSize: 12, padding: '4px 8px' }}>
+                          {Object.entries(APPT_STATUS).filter(([k]) => k !== 'invoiced').map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                        </select>
+                      )}
+                      <button className="icon-btn" onClick={() => setEditing(a)}><IconEdit size={13} /></button>
+                      <button className="icon-btn" onClick={() => remove(a.id)}><IconTrash size={13} /></button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+
+      {view === 'calendar' && (
+        <CalendarView
+          cursor={calCursor}
+          setCursor={setCalCursor}
+          appointments={appointments}
+          patients={patients}
+          onApptClick={(a) => setEditing(a)}
+          onDayClick={(iso) => setEditing({ patientId: '', date: iso, time: '', status: 'pending', notes: '' })}
+        />
+      )}
+
+      {editing && <AppointmentForm data={editing} onSave={save} onCancel={() => setEditing(null)} patients={activePatients} clients={institutionalClients} />}
+    </div>
+  );
+}
+
+function AppointmentForm({ data, onSave, onCancel, patients, clients }) {
+  const [f, setF] = useState(data);
+  const upd = (k, v) => setF({ ...f, [k]: v });
+  const isNew = !data.id;
+  const [recurring, setRecurring] = useState(false);
+  const [recurWeeks, setRecurWeeks] = useState(4);
+
+  const clientName = (patientId) => {
+    const p = patients.find(x => x.id === patientId);
+    if (!p) return '';
+    const c = clients.find(c => c.id === p.clientId);
+    return c ? c.name : '';
+  };
+
+  const handleSave = () => {
+    if (!f.patientId) { alert('חובה לבחור מטופל'); return; }
+    if (!f.date) { alert('חובה תאריך'); return; }
+    if (recurring && isNew) {
+      // Generate N weekly dates from f.date
+      const baseDate = new Date(f.date + 'T00:00:00');
+      const dates = [];
+      const groupId = uid();
+      for (let i = 0; i < recurWeeks; i++) {
+        const d = new Date(baseDate);
+        d.setDate(d.getDate() + i * 7);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        dates.push(`${y}-${m}-${dd}`);
+      }
+      onSave({ ...f, _recurring: true, _recurringDates: dates, _recurringGroupId: groupId });
+    } else {
+      onSave(f);
+    }
+  };
+
+  return (
+    <Modal title={isNew ? 'פגישה חדשה' : 'עריכת פגישה'} onClose={onCancel}>
+      <Field label="מטופל *">
+        <select value={f.patientId || ''} onChange={(e) => upd('patientId', e.target.value)}>
+          <option value="">— בחר —</option>
+          {patients.map(p => <option key={p.id} value={p.id}>{p.name} ({clientName(p.id)})</option>)}
+        </select>
+      </Field>
+      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12 }}>
+        <Field label="תאריך *"><DateInput value={f.date || ''} onChange={(v) => upd('date', v)} /></Field>
+        <Field label="שעה"><input type="time" value={f.time || ''} onChange={(e) => upd('time', e.target.value)} /></Field>
+      </div>
+      <Field label="סטטוס">
+        <select value={f.status || 'pending'} onChange={(e) => upd('status', e.target.value)}>
+          {Object.entries(APPT_STATUS).filter(([k]) => k !== 'invoiced').map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+        </select>
+      </Field>
+      <Field label="הערות"><input value={f.notes || ''} onChange={(e) => upd('notes', e.target.value)} /></Field>
+
+      {isNew && (
+        <div style={{ background: 'var(--surface-2)', padding: 12, borderRadius: 'var(--radius)', marginTop: 8 }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13 }}>
+            <input type="checkbox" checked={recurring} onChange={(e) => setRecurring(e.target.checked)} style={{ width: 'auto' }} />
+            <span>פגישה שבועית חוזרת</span>
+          </label>
+          {recurring && (
+            <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 13 }}>מספר שבועות:</span>
+              <input type="number" min="2" max="52" value={recurWeeks} onChange={(e) => setRecurWeeks(Math.max(2, Math.min(52, Number(e.target.value) || 4)))} style={{ width: 80 }} />
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>כולל פגישה זו</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
+        <button className="primary" onClick={handleSave}><IconCheck size={14} /> שמירה</button>
+        <button onClick={onCancel}>ביטול</button>
+      </div>
+    </Modal>
+  );
+}
+
+function CalendarView({ cursor, setCursor, appointments, patients, onApptClick, onDayClick }) {
+  const { year, month } = cursor;
+  const monthStart = new Date(year, month, 1);
+  const monthEnd = new Date(year, month + 1, 0);
+  const firstDayWeekday = monthStart.getDay(); // 0=Sunday
+  const daysInMonth = monthEnd.getDate();
+  const monthNames = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+  const dayNames = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'];
+
+  // Build grid: 6 rows x 7 cols
+  const cells = [];
+  for (let i = 0; i < firstDayWeekday; i++) cells.push(null);
+  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+  while (cells.length < 42) cells.push(null);
+
+  const apptsByDay = useMemo(() => {
+    const map = {};
+    for (const a of appointments) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(a.date);
+      if (!m) continue;
+      if (Number(m[1]) === year && Number(m[2]) === month + 1) {
+        const dayNum = Number(m[3]);
+        if (!map[dayNum]) map[dayNum] = [];
+        map[dayNum].push(a);
+      }
+    }
+    // Sort by time within each day
+    for (const k in map) map[k].sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+    return map;
+  }, [appointments, year, month]);
+
+  const prev = () => {
+    const m = month - 1;
+    if (m < 0) setCursor({ year: year - 1, month: 11 });
+    else setCursor({ year, month: m });
+  };
+  const next = () => {
+    const m = month + 1;
+    if (m > 11) setCursor({ year: year + 1, month: 0 });
+    else setCursor({ year, month: m });
+  };
+  const goToday = () => {
+    const d = new Date();
+    setCursor({ year: d.getFullYear(), month: d.getMonth() });
+  };
+
+  const patientName = (id) => (patients.find(p => p.id === id) || {}).name || '?';
+  const todayISODate = todayISO();
+
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+          <button className="icon-btn" onClick={prev}><IconChevronRight size={16} /></button>
+          <button onClick={goToday} style={{ fontSize: 12, padding: '6px 10px' }}>היום</button>
+          <button className="icon-btn" onClick={next}><IconChevronLeft size={16} /></button>
+        </div>
+        <div style={{ fontWeight: 500, fontSize: 16 }}>{monthNames[month]} {year}</div>
+        <div style={{ width: 90 }}></div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 1, background: 'var(--border)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', overflow: 'hidden' }}>
+        {dayNames.map(d => (
+          <div key={d} style={{ background: 'var(--surface-2)', padding: '8px 6px', textAlign: 'center', fontWeight: 500, fontSize: 12 }}>{d}</div>
+        ))}
+        {cells.map((d, i) => {
+          const iso = d ? `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null;
+          const isToday = iso === todayISODate;
+          const dayAppts = d ? (apptsByDay[d] || []) : [];
+          return (
+            <div
+              key={i}
+              onClick={() => d && onDayClick(iso)}
+              style={{
+                background: 'var(--surface)',
+                minHeight: 80,
+                padding: 4,
+                cursor: d ? 'pointer' : 'default',
+                border: isToday ? '2px solid var(--primary)' : 'none',
+                position: 'relative',
+              }}
+            >
+              {d && (
+                <div style={{ fontSize: 12, fontWeight: isToday ? 600 : 400, color: isToday ? 'var(--primary)' : 'var(--text)', textAlign: 'center', marginBottom: 2 }}>{d}</div>
+              )}
+              {dayAppts.slice(0, 3).map(a => {
+                const st = APPT_STATUS[a.status] || APPT_STATUS.pending;
+                return (
+                  <div
+                    key={a.id}
+                    onClick={(e) => { e.stopPropagation(); onApptClick(a); }}
+                    style={{
+                      background: st.bg,
+                      color: st.color,
+                      fontSize: 10,
+                      padding: '2px 4px',
+                      borderRadius: 3,
+                      marginBottom: 2,
+                      cursor: 'pointer',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {a.time ? `${a.time} ` : ''}{patientName(a.patientId)}
+                  </div>
+                );
+              })}
+              {dayAppts.length > 3 && (
+                <div style={{ fontSize: 10, color: 'var(--text-muted)', textAlign: 'center' }}>+{dayAppts.length - 3}</div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div style={{ marginTop: 12, display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 11, color: 'var(--text-muted)' }}>
+        {Object.entries(APPT_STATUS).map(([k, v]) => (
+          <span key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <span style={{ display: 'inline-block', width: 10, height: 10, background: v.bg, borderRadius: 2 }}></span>
+            {v.label}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ============ Monthly Invoice Generator ============
+function MonthlyInvoiceDialog({ client, patients, appointments, setAppointments, items, invoices, setInvoices, counters, setCounters, onClose }) {
+  const today = new Date();
+  const [year, setYear] = useState(today.getFullYear());
+  const [month, setMonth] = useState(today.getMonth()); // 0-11
+  const [generated, setGenerated] = useState(false);
+
+  const monthNames = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+
+  const clientPatients = useMemo(() => patients.filter(p => p.clientId === client.id), [patients, client.id]);
+
+  // Approved appointments in this month for this client's patients
+  const approvedAppts = useMemo(() => {
+    const patientIds = new Set(clientPatients.map(p => p.id));
+    return appointments.filter(a => {
+      if (!patientIds.has(a.patientId)) return false;
+      if (a.status !== 'approved') return false;
+      const m = /^(\d{4})-(\d{2})/.exec(a.date);
+      if (!m) return false;
+      return Number(m[1]) === year && Number(m[2]) === month + 1;
+    });
+  }, [appointments, clientPatients, year, month]);
+
+  // Group by patient
+  const summary = useMemo(() => {
+    const byPatient = {};
+    for (const a of approvedAppts) {
+      if (!byPatient[a.patientId]) byPatient[a.patientId] = { count: 0, appts: [] };
+      byPatient[a.patientId].count++;
+      byPatient[a.patientId].appts.push(a);
+    }
+    return Object.entries(byPatient).map(([patientId, { count, appts }]) => {
+      const p = clientPatients.find(x => x.id === patientId);
+      const it = items.find(i => i.id === (p && p.itemId));
+      const price = it ? Number(it.price) || 0 : 0;
+      return {
+        patientId,
+        patient: p,
+        item: it,
+        count,
+        appts,
+        unitPrice: price,
+        total: price * count,
+      };
+    }).sort((a, b) => (a.patient?.name || '').localeCompare(b.patient?.name || ''));
+  }, [approvedAppts, clientPatients, items]);
+
+  const grandTotal = summary.reduce((s, r) => s + r.total, 0);
+
+  const generate = () => {
+    if (summary.length === 0) { alert('אין פגישות מאושרות בחודש זה'); return; }
+    if (!confirm(`לייצר חשבון חודשי על סך ${fmtILS(grandTotal)}? הפגישות המאושרות יסומנו כ"חויבו".`)) return;
+
+    const invoiceNumber = counters.invoice;
+    const monthLabel = `${monthNames[month]} ${year}`;
+
+    const lines = summary.map(r => ({
+      id: uid(),
+      itemId: r.patient?.itemId || '',
+      code: r.item?.code || '',
+      description: `${r.patient?.name || ''}${r.patient?.refNumber ? ` (הפניה: ${r.patient.refNumber})` : ''} — ${r.item?.description || ''} × ${r.count}`,
+      qty: r.count,
+      price: r.unitPrice,
+    }));
+
+    const newInvoice = {
+      id: uid(),
+      number: invoiceNumber,
+      date: todayISO(),
+      clientId: client.id,
+      clientName: client.name,
+      clientDetails: { taxId: client.taxId, address: client.address, email: client.email, phone: client.phone },
+      subject: `שירותי טיפול — ${monthLabel}`,
+      lines,
+      notes: `פגישות מאושרות ל-${monthLabel}`,
+      monthlyFor: { year, month: month + 1, clientId: client.id },
+    };
+
+    const apptIds = new Set(approvedAppts.map(a => a.id));
+    setAppointments(appointments.map(a => apptIds.has(a.id) ? { ...a, status: 'invoiced', invoiceId: newInvoice.id } : a));
+    setInvoices([...invoices, newInvoice]);
+    setCounters({ ...counters, invoice: invoiceNumber + 1 });
+
+    setGenerated(true);
+  };
+
+  if (generated) {
+    return (
+      <Modal title="נוצר בהצלחה" onClose={onClose}>
+        <div style={{ textAlign: 'center', padding: '1rem' }}>
+          <div style={{ fontSize: 48, color: 'var(--success)', marginBottom: 12 }}>✓</div>
+          <div style={{ fontSize: 15 }}>החשבון החודשי נוצר בהצלחה.</div>
+          <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 8 }}>ניתן לצפות בו בלשונית "חשבוניות".</div>
+          <button className="primary" onClick={onClose} style={{ marginTop: 16 }}>סגור</button>
+        </div>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal title={`חשבון חודשי — ${client.name}`} onClose={onClose} wide>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+        <Field label="חודש">
+          <select value={month} onChange={(e) => setMonth(Number(e.target.value))}>
+            {monthNames.map((n, i) => <option key={i} value={i}>{n}</option>)}
+          </select>
+        </Field>
+        <Field label="שנה">
+          <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value) || today.getFullYear())} />
+        </Field>
+      </div>
+
+      <div style={{ background: 'var(--info-bg)', color: 'var(--info-text)', padding: '10px 14px', borderRadius: 'var(--radius)', fontSize: 13, marginBottom: 12 }}>
+        מאוגדות רק פגישות <strong>מאושרות</strong> מחודש זה (לא פגישות ממתינות, דחויות, מבוטלות או כבר חויבו).
+      </div>
+
+      {summary.length === 0 ? (
+        <p style={{ color: 'var(--text-muted)', fontSize: 14, textAlign: 'center', padding: '2rem' }}>
+          אין פגישות מאושרות בחודש זה.
+        </p>
+      ) : (
+        <>
+          <div style={{ overflowX: 'auto', marginBottom: 12 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+              <thead>
+                <tr style={{ background: 'var(--surface-2)' }}>
+                  <th style={{ padding: 8, textAlign: 'right', border: '1px solid var(--border)' }}>מטופל</th>
+                  <th style={{ padding: 8, textAlign: 'right', border: '1px solid var(--border)' }}>מס' הפניה</th>
+                  <th style={{ padding: 8, textAlign: 'right', border: '1px solid var(--border)' }}>שירות</th>
+                  <th style={{ padding: 8, textAlign: 'left', border: '1px solid var(--border)' }}>פגישות</th>
+                  <th style={{ padding: 8, textAlign: 'left', border: '1px solid var(--border)' }}>מחיר יח'</th>
+                  <th style={{ padding: 8, textAlign: 'left', border: '1px solid var(--border)' }}>סה"כ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {summary.map(r => (
+                  <tr key={r.patientId}>
+                    <td style={{ padding: 8, border: '1px solid var(--border)' }}>{r.patient?.name || '?'}</td>
+                    <td style={{ padding: 8, border: '1px solid var(--border)' }}>{r.patient?.refNumber || ''}</td>
+                    <td style={{ padding: 8, border: '1px solid var(--border)' }}>{r.item?.description || '-'}</td>
+                    <td style={{ padding: 8, border: '1px solid var(--border)', textAlign: 'left' }}>{r.count}</td>
+                    <td style={{ padding: 8, border: '1px solid var(--border)', textAlign: 'left' }}>{fmtILS(r.unitPrice)}</td>
+                    <td style={{ padding: 8, border: '1px solid var(--border)', textAlign: 'left', fontWeight: 500 }}>{fmtILS(r.total)}</td>
+                  </tr>
+                ))}
+                <tr style={{ background: 'var(--primary-light)', fontWeight: 500 }}>
+                  <td colSpan="5" style={{ padding: 10, textAlign: 'right', border: '1px solid var(--border)' }}>סה״כ לתשלום</td>
+                  <td style={{ padding: 10, border: '1px solid var(--border)', textAlign: 'left' }}>{fmtILS(grandTotal)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+        <button className="primary" onClick={generate} disabled={summary.length === 0}>
+          <IconCheck size={14} /> צור חשבון עסקה
+        </button>
+        <button onClick={onClose}>ביטול</button>
+      </div>
+    </Modal>
+  );
+}
+
+function ClientForm({ data, onSave, onCancel }) {
+  const [f, setF] = useState({ type: 'individual', ...data });
   const upd = (k, v) => setF({ ...f, [k]: v });
 
   return (
     <Modal title={data.id ? 'עריכת לקוח' : 'לקוח חדש'} onClose={onCancel}>
+      <Field label="סוג לקוח *">
+        <select value={f.type || 'individual'} onChange={(e) => upd('type', e.target.value)}>
+          <option value="individual">לקוח פרטי</option>
+          <option value="institutional">לקוח מוסדי (עם מטופלים)</option>
+        </select>
+      </Field>
       <Field label="שם מלא *"><input value={f.name || ''} onChange={(e) => upd('name', e.target.value)} /></Field>
       <Field label="ת.ז. / ח.פ."><input value={f.taxId || ''} onChange={(e) => upd('taxId', e.target.value)} /></Field>
       <Field label="כתובת"><input value={f.address || ''} onChange={(e) => upd('address', e.target.value)} /></Field>
