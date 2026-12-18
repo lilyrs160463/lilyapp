@@ -1500,6 +1500,11 @@ function PatientsTab({ patients, setPatients, clients, items, appointments }) {
                     <span>לקוח: {clientName(p.clientId)}</span>
                     {p.refNumber && <span>מס' הפניה: {p.refNumber}</span>}
                   </div>
+                  {(p.refValidFrom || p.refValidTo) && (
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                      תוקף הפניה: {p.refValidFrom ? fmtDate(p.refValidFrom) : '—'} עד {p.refValidTo ? fmtDate(p.refValidTo) : '—'}
+                    </div>
+                  )}
                   <div style={{ fontSize: 12, color: 'var(--text-faint)', marginTop: 4 }}>
                     שירות: {itemLabel(p.itemId)} • {apptCount(p.id)} פגישות
                   </div>
@@ -1536,6 +1541,10 @@ function PatientForm({ data, onSave, onCancel, clients, items }) {
         </select>
       </Field>
       <Field label="מספר הפניה"><input value={f.refNumber || ''} onChange={(e) => upd('refNumber', e.target.value)} /></Field>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <Field label="תוקף הפניה — מתאריך"><DateInput value={f.refValidFrom || ''} onChange={(v) => upd('refValidFrom', v)} /></Field>
+        <Field label="תוקף הפניה — עד תאריך"><DateInput value={f.refValidTo || ''} onChange={(v) => upd('refValidTo', v)} /></Field>
+      </div>
       <Field label="פריט / שירות *">
         <select value={f.itemId || ''} onChange={(e) => upd('itemId', e.target.value)}>
           <option value="">— בחר —</option>
@@ -1549,6 +1558,18 @@ function PatientForm({ data, onSave, onCancel, clients, items }) {
       </div>
     </Modal>
   );
+}
+
+// Helper: check if a date is within patient's referral validity window.
+// Returns { valid: boolean, reason: string }. Empty range = always valid.
+function checkRefValidity(patient, date) {
+  if (!patient) return { valid: true, reason: '' };
+  const from = patient.refValidFrom;
+  const to = patient.refValidTo;
+  if (!from && !to) return { valid: true, reason: '' };
+  if (from && date < from) return { valid: false, reason: `לפני תחילת תוקף הפניה (${fmtDate(from)})` };
+  if (to && date > to) return { valid: false, reason: `אחרי סוף תוקף הפניה (${fmtDate(to)})` };
+  return { valid: true, reason: '' };
 }
 
 // ============ Appointments ============
@@ -1729,24 +1750,46 @@ function AppointmentForm({ data, onSave, onCancel, patients, clients }) {
     return c ? c.name : '';
   };
 
+  const selectedPatient = patients.find(p => p.id === f.patientId);
+  const singleValidity = selectedPatient && f.date ? checkRefValidity(selectedPatient, f.date) : { valid: true };
+
+  // For recurring: check each generated date
+  const recurringDates = useMemo(() => {
+    if (!recurring || !isNew || !f.date) return [];
+    const baseDate = new Date(f.date + 'T00:00:00');
+    const dates = [];
+    for (let i = 0; i < recurWeeks; i++) {
+      const d = new Date(baseDate);
+      d.setDate(d.getDate() + i * 7);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      dates.push(`${y}-${m}-${dd}`);
+    }
+    return dates;
+  }, [recurring, isNew, f.date, recurWeeks]);
+
+  const recurringOutOfRange = useMemo(() => {
+    if (!selectedPatient || recurringDates.length === 0) return [];
+    return recurringDates.filter(d => !checkRefValidity(selectedPatient, d).valid);
+  }, [selectedPatient, recurringDates]);
+
   const handleSave = () => {
     if (!f.patientId) { alert('חובה לבחור מטופל'); return; }
     if (!f.date) { alert('חובה תאריך'); return; }
+
+    // Warn about validity if out of range
     if (recurring && isNew) {
-      // Generate N weekly dates from f.date
-      const baseDate = new Date(f.date + 'T00:00:00');
-      const dates = [];
-      const groupId = uid();
-      for (let i = 0; i < recurWeeks; i++) {
-        const d = new Date(baseDate);
-        d.setDate(d.getDate() + i * 7);
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, '0');
-        const dd = String(d.getDate()).padStart(2, '0');
-        dates.push(`${y}-${m}-${dd}`);
+      if (recurringOutOfRange.length > 0) {
+        const msg = `${recurringOutOfRange.length} מתוך ${recurringDates.length} הפגישות מחוץ לתוקף ההפניה של המטופל.\n\nלהמשיך ולשמור בכל זאת?`;
+        if (!confirm(msg)) return;
       }
-      onSave({ ...f, _recurring: true, _recurringDates: dates, _recurringGroupId: groupId });
+      const groupId = uid();
+      onSave({ ...f, _recurring: true, _recurringDates: recurringDates, _recurringGroupId: groupId });
     } else {
+      if (!singleValidity.valid) {
+        if (!confirm(`אזהרה: ${singleValidity.reason}\n\nלשמור בכל זאת?`)) return;
+      }
       onSave(f);
     }
   };
@@ -1759,10 +1802,24 @@ function AppointmentForm({ data, onSave, onCancel, patients, clients }) {
           {patients.map(p => <option key={p.id} value={p.id}>{p.name} ({clientName(p.id)})</option>)}
         </select>
       </Field>
+
+      {selectedPatient && (selectedPatient.refValidFrom || selectedPatient.refValidTo) && (
+        <div style={{ background: 'var(--info-bg)', color: 'var(--info-text)', padding: '6px 10px', borderRadius: 'var(--radius)', fontSize: 12, marginTop: -8, marginBottom: 10 }}>
+          תוקף הפניה: {selectedPatient.refValidFrom ? fmtDate(selectedPatient.refValidFrom) : '—'} עד {selectedPatient.refValidTo ? fmtDate(selectedPatient.refValidTo) : '—'}
+        </div>
+      )}
+
       <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12 }}>
         <Field label="תאריך *"><DateInput value={f.date || ''} onChange={(v) => upd('date', v)} /></Field>
         <Field label="שעה"><input type="time" value={f.time || ''} onChange={(e) => upd('time', e.target.value)} /></Field>
       </div>
+
+      {!singleValidity.valid && !recurring && (
+        <div style={{ background: 'var(--warning-bg)', color: 'var(--warning)', padding: '8px 10px', borderRadius: 'var(--radius)', fontSize: 12, marginBottom: 10 }}>
+          ⚠ תאריך הפגישה {singleValidity.reason}
+        </div>
+      )}
+
       <Field label="סטטוס">
         <select value={f.status || 'pending'} onChange={(e) => upd('status', e.target.value)}>
           {Object.entries(APPT_STATUS).filter(([k]) => k !== 'invoiced').map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
@@ -1777,11 +1834,18 @@ function AppointmentForm({ data, onSave, onCancel, patients, clients }) {
             <span>פגישה שבועית חוזרת</span>
           </label>
           {recurring && (
-            <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 13 }}>מספר שבועות:</span>
-              <input type="number" min="2" max="52" value={recurWeeks} onChange={(e) => setRecurWeeks(Math.max(2, Math.min(52, Number(e.target.value) || 4)))} style={{ width: 80 }} />
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>כולל פגישה זו</span>
-            </div>
+            <>
+              <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 13 }}>מספר שבועות:</span>
+                <input type="number" min="2" max="52" value={recurWeeks} onChange={(e) => setRecurWeeks(Math.max(2, Math.min(52, Number(e.target.value) || 4)))} style={{ width: 80 }} />
+                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>כולל פגישה זו</span>
+              </div>
+              {recurringOutOfRange.length > 0 && (
+                <div style={{ marginTop: 10, background: 'var(--warning-bg)', color: 'var(--warning)', padding: '8px 10px', borderRadius: 'var(--radius)', fontSize: 12 }}>
+                  ⚠ {recurringOutOfRange.length} מתוך {recurringDates.length} פגישות מחוץ לתוקף ההפניה
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
@@ -1881,10 +1945,14 @@ function CalendarView({ cursor, setCursor, appointments, patients, onApptClick, 
               )}
               {dayAppts.slice(0, 3).map(a => {
                 const st = APPT_STATUS[a.status] || APPT_STATUS.pending;
+                const p = patients.find(x => x.id === a.patientId);
+                const validity = checkRefValidity(p, a.date);
+                const outOfRange = !validity.valid;
                 return (
                   <div
                     key={a.id}
                     onClick={(e) => { e.stopPropagation(); onApptClick(a); }}
+                    title={outOfRange ? `⚠ ${validity.reason}` : ''}
                     style={{
                       background: st.bg,
                       color: st.color,
@@ -1896,9 +1964,11 @@ function CalendarView({ cursor, setCursor, appointments, patients, onApptClick, 
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap',
+                      border: outOfRange ? '1px dashed #a32d2d' : 'none',
+                      opacity: outOfRange ? 0.75 : 1,
                     }}
                   >
-                    {a.time ? `${a.time} ` : ''}{patientName(a.patientId)}
+                    {outOfRange ? '⚠ ' : ''}{a.time ? `${a.time} ` : ''}{patientName(a.patientId)}
                   </div>
                 );
               })}
@@ -1933,8 +2003,8 @@ function MonthlyInvoiceDialog({ client, patients, appointments, setAppointments,
 
   const clientPatients = useMemo(() => patients.filter(p => p.clientId === client.id), [patients, client.id]);
 
-  // Approved appointments in this month for this client's patients
-  const approvedAppts = useMemo(() => {
+  // All approved appointments in this month for this client's patients
+  const allApprovedAppts = useMemo(() => {
     const patientIds = new Set(clientPatients.map(p => p.id));
     return appointments.filter(a => {
       if (!patientIds.has(a.patientId)) return false;
@@ -1944,6 +2014,21 @@ function MonthlyInvoiceDialog({ client, patients, appointments, setAppointments,
       return Number(m[1]) === year && Number(m[2]) === month + 1;
     });
   }, [appointments, clientPatients, year, month]);
+
+  // Split by referral validity
+  const approvedAppts = useMemo(() => {
+    return allApprovedAppts.filter(a => {
+      const p = clientPatients.find(x => x.id === a.patientId);
+      return checkRefValidity(p, a.date).valid;
+    });
+  }, [allApprovedAppts, clientPatients]);
+
+  const skippedAppts = useMemo(() => {
+    return allApprovedAppts.filter(a => {
+      const p = clientPatients.find(x => x.id === a.patientId);
+      return !checkRefValidity(p, a.date).valid;
+    });
+  }, [allApprovedAppts, clientPatients]);
 
   // Group by patient
   const summary = useMemo(() => {
@@ -2035,12 +2120,27 @@ function MonthlyInvoiceDialog({ client, patients, appointments, setAppointments,
       </div>
 
       <div style={{ background: 'var(--info-bg)', color: 'var(--info-text)', padding: '10px 14px', borderRadius: 'var(--radius)', fontSize: 13, marginBottom: 12 }}>
-        מאוגדות רק פגישות <strong>מאושרות</strong> מחודש זה (לא פגישות ממתינות, דחויות, מבוטלות או כבר חויבו).
+        מאוגדות רק פגישות <strong>מאושרות</strong> מחודש זה, שמתקיימות <strong>בתוקף ההפניה</strong> של המטופל.
       </div>
+
+      {skippedAppts.length > 0 && (
+        <div style={{ background: 'var(--warning-bg)', color: 'var(--warning)', padding: '10px 14px', borderRadius: 'var(--radius)', fontSize: 13, marginBottom: 12 }}>
+          ⚠ {skippedAppts.length} פגישות מאושרות הושמטו כי מתקיימות מחוץ לתוקף ההפניה של המטופל.
+          <details style={{ marginTop: 6, fontSize: 12 }}>
+            <summary style={{ cursor: 'pointer' }}>פרטים</summary>
+            <ul style={{ margin: '6px 0 0', paddingInlineStart: 18 }}>
+              {skippedAppts.map(a => {
+                const p = clientPatients.find(x => x.id === a.patientId);
+                return <li key={a.id}>{p?.name || '?'} — {fmtDate(a.date)}{a.time ? ` ${a.time}` : ''}</li>;
+              })}
+            </ul>
+          </details>
+        </div>
+      )}
 
       {summary.length === 0 ? (
         <p style={{ color: 'var(--text-muted)', fontSize: 14, textAlign: 'center', padding: '2rem' }}>
-          אין פגישות מאושרות בחודש זה.
+          אין פגישות מאושרות ובתוקף בחודש זה.
         </p>
       ) : (
         <>
