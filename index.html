@@ -1593,16 +1593,19 @@ function PatientDocumentDialog({ patient, clientName, patientDocuments, setPatie
     setUploading(true);
     try {
       let fileBase64, mimeType, fileSize;
+      // With chunked sheet storage we can store up to ~400KB per doc; use 250KB as target.
+      const TARGET_BYTES = 150000; // target per image after compression
+      const HARD_LIMIT = 400000;   // reject above this
 
       if (file.type.startsWith('image/')) {
-        // Compress image to fit in a sheet cell
-        const compressed = await compressImageToBase64(file, 35000);
+        // Compress image to readable quality (~150KB target)
+        const compressed = await compressImageToBase64(file, TARGET_BYTES);
         fileBase64 = compressed.base64;
         mimeType = compressed.mimeType;
         fileSize = compressed.estimatedBytes;
       } else if (file.type === 'application/pdf') {
-        if (file.size > 35000) {
-          setError(`PDF גדול מדי (${Math.round(file.size / 1024)}KB). מקסימום 35KB. השתמשי בכפתור "סריקה חדשה" שדוחס אוטומטית, או בחרי תמונה.`);
+        if (file.size > HARD_LIMIT) {
+          setError(`PDF גדול מדי (${Math.round(file.size / 1024)}KB). מקסימום ${Math.round(HARD_LIMIT / 1024)}KB. נסי לדחוס אותו קודם או השתמשי ב"סריקה חדשה".`);
           setUploading(false);
           return;
         }
@@ -1610,7 +1613,7 @@ function PatientDocumentDialog({ patient, clientName, patientDocuments, setPatie
         mimeType = 'application/pdf';
         fileSize = file.size;
       } else {
-        setError('סוג קובץ לא נתמך. יש להעלות תמונה (JPG/PNG) או PDF קטן.');
+        setError('סוג קובץ לא נתמך. יש להעלות תמונה (JPG/PNG) או PDF.');
         setUploading(false);
         return;
       }
@@ -1682,13 +1685,14 @@ function PatientDocumentDialog({ patient, clientName, patientDocuments, setPatie
       const { PDFDocument } = PDFLib;
       const pdf = await PDFDocument.create();
 
-      // Budget: ~35KB total → per page budget
-      const perPageBudget = Math.max(10000, Math.floor(30000 / scanPages.length));
+      // With chunked sheet storage we can store up to ~400KB total.
+      // Target 300KB total for safety → budget per page.
+      const TOTAL_BUDGET = 300000;
+      const perPageBudget = Math.max(40000, Math.floor(TOTAL_BUDGET / scanPages.length));
 
       for (let i = 0; i < scanPages.length; i++) {
         const page = scanPages[i];
         // Re-compress to fit budget
-        // Convert existing bytes back to a File-ish Blob first
         const blob = new Blob([page.bytes], { type: page.mimeType });
         const compressed = await compressImageToBase64(blob, perPageBudget);
         const jpgBytes = base64ToBytes(compressed.base64);
@@ -1709,7 +1713,7 @@ function PatientDocumentDialog({ patient, clientName, patientDocuments, setPatie
       const base64 = btoa(bin);
       const sizeBytes = pdfBytes.length;
 
-      if (sizeBytes > 40000) {
+      if (sizeBytes > 400000) {
         setError(`ה-PDF גדול מדי (${Math.round(sizeBytes / 1024)}KB). נסי פחות עמודים או צלמי שוב בתאורה טובה יותר.`);
         setUploading(false);
         return;
@@ -3518,17 +3522,18 @@ function fileToBase64(file) {
 }
 
 // Compress an image file (or canvas) to a target base64 string size.
-// Uses iterative quality reduction until under maxBytes.
-async function compressImageToBase64(file, maxBytes = 35000) {
+// Uses iterative quality reduction. With chunked storage (~400KB max), we
+// can afford good quality for signature forms.
+async function compressImageToBase64(file, maxBytes = 150000) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     const url = URL.createObjectURL(file);
     img.onload = () => {
       URL.revokeObjectURL(url);
       const canvas = document.createElement('canvas');
-      // Scale down if very large (max 1600 longest side)
+      // Scale down only if very large (max 2200 longest side — ~200 DPI for A4)
       let { width: w, height: h } = img;
-      const maxSide = 1600;
+      const maxSide = 2200;
       if (Math.max(w, h) > maxSide) {
         const s = maxSide / Math.max(w, h);
         w = Math.round(w * s); h = Math.round(h * s);
@@ -3539,7 +3544,6 @@ async function compressImageToBase64(file, maxBytes = 35000) {
       ctx.fillRect(0, 0, w, h);
       ctx.drawImage(img, 0, 0, w, h);
 
-      // Try quality levels and sizes until under limit
       const tryCompress = (quality, scale) => {
         const outCanvas = document.createElement('canvas');
         outCanvas.width = Math.round(w * scale);
@@ -3549,21 +3553,21 @@ async function compressImageToBase64(file, maxBytes = 35000) {
         return dataUrl.split(',')[1];
       };
 
+      // Start with high quality, reduce gradually. Good for signature forms.
       const attempts = [
-        [0.8, 1.0], [0.7, 1.0], [0.6, 1.0], [0.5, 1.0], [0.4, 1.0],
-        [0.6, 0.75], [0.5, 0.75], [0.4, 0.75],
-        [0.5, 0.5], [0.4, 0.5], [0.3, 0.5],
+        [0.9, 1.0], [0.85, 1.0], [0.8, 1.0], [0.75, 1.0], [0.7, 1.0], [0.65, 1.0],
+        [0.75, 0.85], [0.7, 0.85], [0.65, 0.85],
+        [0.7, 0.7], [0.6, 0.7], [0.55, 0.7],
+        [0.55, 0.55], [0.5, 0.55], [0.45, 0.55],
       ];
       for (const [q, s] of attempts) {
         const b64 = tryCompress(q, s);
-        // base64 chars * 0.75 = bytes
         if (b64.length * 0.75 <= maxBytes) {
           resolve({ base64: b64, mimeType: 'image/jpeg', estimatedBytes: Math.round(b64.length * 0.75) });
           return;
         }
       }
-      // Last attempt — accept whatever we got at most-compressed
-      const b64 = tryCompress(0.3, 0.4);
+      const b64 = tryCompress(0.4, 0.5);
       resolve({ base64: b64, mimeType: 'image/jpeg', estimatedBytes: Math.round(b64.length * 0.75) });
     };
     img.onerror = (e) => { URL.revokeObjectURL(url); reject(new Error('Image load failed')); };
