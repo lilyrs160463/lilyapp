@@ -848,7 +848,7 @@ function App() {
       {tab === 'clients' && <ClientsTab {...{ clients, setClients, invoices, receipts, patients, appointments, setAppointments, patientDocuments, setPatientDocuments, items, counters, setCounters, setInvoices, paidByInvoice, getInvoiceTotal, business }} />}
       {tab === 'patients' && <PatientsTab {...{ patients, setPatients, clients, items, appointments, patientDocuments, setPatientDocuments }} />}
       {tab === 'appointments' && <AppointmentsTab {...{ appointments, setAppointments, patients, clients, items }} />}
-      {tab === 'invoices' && <InvoicesTab {...{ invoices, setInvoices, clients, items, receipts, paidByInvoice, getInvoiceTotal, counters, setCounters, business }} />}
+      {tab === 'invoices' && <InvoicesTab {...{ invoices, setInvoices, clients, items, receipts, patients, appointments, setAppointments, patientDocuments, paidByInvoice, getInvoiceTotal, counters, setCounters, business }} />}
       {tab === 'receipts' && <ReceiptsTab {...{ receipts, setReceipts, invoices, clients, counters, setCounters, getInvoiceTotal, paidByInvoice, business }} />}
       {tab === 'reports' && <ReportsTab {...{ invoices, receipts, clients, paidByInvoice, getInvoiceTotal, business }} />}
       {tab === 'items' && <ItemsTab {...{ items, setItems }} />}
@@ -1296,7 +1296,7 @@ function SettingsTab({ business, setBusiness, counters, setCounters, clients, it
 }
 
 // ============ Clients ============
-function ClientsTab({ clients, setClients, invoices, receipts, patients, appointments, setAppointments, items, counters, setCounters, setInvoices, paidByInvoice, getInvoiceTotal, business }) {
+function ClientsTab({ clients, setClients, invoices, receipts, patients, appointments, setAppointments, patientDocuments, setPatientDocuments, items, counters, setCounters, setInvoices, paidByInvoice, getInvoiceTotal, business }) {
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState(null);
   const [viewingHistory, setViewingHistory] = useState(null);
@@ -2746,13 +2746,17 @@ function ItemForm({ data, onSave, onCancel }) {
 }
 
 // ============ Invoices ============
-function InvoicesTab({ invoices, setInvoices, clients, items, receipts, paidByInvoice, getInvoiceTotal, counters, setCounters, business }) {
+function InvoicesTab({ invoices, setInvoices, clients, items, receipts, patients, appointments, setAppointments, patientDocuments, paidByInvoice, getInvoiceTotal, counters, setCounters, business }) {
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState(null);
   const [viewing, setViewing] = useState(null);
   const [filter, setFilter] = useState('all');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [monthlyFor, setMonthlyFor] = useState(null);           // client chosen for monthly invoice
+  const [showMonthlyClientPicker, setShowMonthlyClientPicker] = useState(false);
+
+  const institutionalClients = useMemo(() => (clients || []).filter(c => c.type === 'institutional'), [clients]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -2830,6 +2834,13 @@ function InvoicesTab({ invoices, setInvoices, clients, items, receipts, paidByIn
           setEditing(blankInvoice());
         }}><IconPlus size={14} /> חשבון חדש</button>
         <button onClick={() => {
+          if (institutionalClients.length === 0) { alert('אין לקוחות מוסדיים. סמני לקוח כ"מוסדי" כדי להפיק חשבון חודשי.'); return; }
+          if (institutionalClients.length === 1) { setMonthlyFor(institutionalClients[0]); }
+          else { setShowMonthlyClientPicker(true); }
+        }} style={{ background: 'var(--primary-light)', borderColor: 'var(--primary)', color: 'var(--primary-text)' }}>
+          <IconFile size={14} /> חשבון חודשי
+        </button>
+        <button onClick={() => {
           if (filtered.length === 0) { alert('אין חשבוניות להדפסה'); return; }
           printInvoicesList(filtered, paidByInvoice, getInvoiceTotal, business);
         }} title="הדפסת הרשימה"><IconPrint size={14} /> הדפסה</button>
@@ -2896,6 +2907,40 @@ function InvoicesTab({ invoices, setInvoices, clients, items, receipts, paidByIn
 
       {editing && <InvoiceForm data={editing} onSave={save} onCancel={() => setEditing(null)} clients={clients} items={items} />}
       {viewing && <InvoiceView invoice={viewing} onClose={() => setViewing(null)} paidByInvoice={paidByInvoice} getInvoiceTotal={getInvoiceTotal} business={business} />}
+
+      {showMonthlyClientPicker && (
+        <Modal title="בחירת לקוח לחשבון חודשי" onClose={() => setShowMonthlyClientPicker(false)}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {institutionalClients.map(c => (
+              <button
+                key={c.id}
+                onClick={() => { setShowMonthlyClientPicker(false); setMonthlyFor(c); }}
+                style={{ textAlign: 'right', padding: '12px 16px', fontSize: 16, color: '#000' }}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
+          <div style={{ marginTop: 12 }}>
+            <button onClick={() => setShowMonthlyClientPicker(false)}>ביטול</button>
+          </div>
+        </Modal>
+      )}
+      {monthlyFor && (
+        <MonthlyInvoiceDialog
+          client={monthlyFor}
+          patients={patients || []}
+          appointments={appointments || []}
+          setAppointments={setAppointments}
+          patientDocuments={patientDocuments || []}
+          items={items}
+          invoices={invoices}
+          setInvoices={setInvoices}
+          counters={counters}
+          setCounters={setCounters}
+          onClose={() => setMonthlyFor(null)}
+        />
+      )}
     </div>
   );
 }
