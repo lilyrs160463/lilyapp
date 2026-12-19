@@ -1525,22 +1525,22 @@ function PatientsTab({ patients, setPatients, clients, items, appointments, pati
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
                 <div style={{ flex: 1, minWidth: 200 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span style={{ fontWeight: 500, fontSize: 15 }}>{p.name}</span>
+                    <span style={{ fontWeight: 600, fontSize: 16, color: '#000' }}>{p.name}</span>
                     {p.active === false && <span className="badge" style={{ background: '#eaeaea', color: '#555' }}>לא פעיל</span>}
                   </div>
-                  <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                  <div style={{ fontSize: 16, color: '#000', marginTop: 4, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                     <span>לקוח: {clientName(p.clientId)}</span>
                     {p.refNumber && <span>מס' הפניה: {p.refNumber}</span>}
                   </div>
                   {(p.refValidFrom || p.refValidTo) && (
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                    <div style={{ fontSize: 16, color: '#000', marginTop: 2 }}>
                       תוקף הפניה: {p.refValidFrom ? fmtDate(p.refValidFrom) : '—'} עד {p.refValidTo ? fmtDate(p.refValidTo) : '—'}
                     </div>
                   )}
-                  <div style={{ fontSize: 12, color: 'var(--text-faint)', marginTop: 4 }}>
+                  <div style={{ fontSize: 16, color: '#000', marginTop: 4 }}>
                     שירות: {itemLabel(p.itemId)} • {apptCount(p.id)} פגישות
                   </div>
-                  {p.notes && <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>{p.notes}</div>}
+                  {p.notes && <div style={{ fontSize: 16, color: '#000', marginTop: 4 }}>{p.notes}</div>}
                 </div>
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                   <button onClick={() => setDocDialogFor(p)} style={{ fontSize: 12, padding: '6px 10px' }}>
@@ -2058,17 +2058,17 @@ function AppointmentsTab({ appointments, setAppointments, patients, clients, ite
                   <div key={a.id} className="card" style={{ padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                     <div style={{ flex: 1, minWidth: 180 }}>
                       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <span style={{ fontWeight: 500 }}>{fmtDate(a.date)}{a.time ? ` • ${a.time}` : ''}</span>
-                        <span className="badge" style={{ background: st.bg, color: st.color }}>{st.label}</span>
+                        <span style={{ fontWeight: 600, fontSize: 16, color: '#000' }}>{fmtDate(a.date)}{a.time ? ` • ${a.time}` : ''}</span>
+                        <span className="badge" style={{ background: st.bg, color: '#000', fontWeight: 500 }}>{st.label}</span>
                       </div>
-                      <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
+                      <div style={{ fontSize: 16, color: '#000', marginTop: 4 }}>
                         {patientName(a.patientId)}{cli ? ` • ${cli.name}` : ''}
                       </div>
-                      {a.notes && <div style={{ fontSize: 12, color: 'var(--text-faint)', marginTop: 2 }}>{a.notes}</div>}
+                      {a.notes && <div style={{ fontSize: 16, color: '#000', marginTop: 2 }}>{a.notes}</div>}
                     </div>
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                       {a.status !== 'invoiced' && (
-                        <select value={a.status || 'pending'} onChange={(e) => setStatus(a.id, e.target.value)} style={{ width: 'auto', fontSize: 12, padding: '4px 8px' }}>
+                        <select value={a.status || 'pending'} onChange={(e) => setStatus(a.id, e.target.value)} style={{ width: 'auto', fontSize: 14, padding: '4px 8px' }}>
                           {Object.entries(APPT_STATUS).filter(([k]) => k !== 'invoiced').map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                         </select>
                       )}
