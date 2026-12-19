@@ -629,6 +629,9 @@ function App() {
   const [counters, setCounters] = useState({ invoice: 1000, receipt: 2000 });
   const [lastBackup, setLastBackup] = useState(null);
   const [dismissedBackup, setDismissedBackup] = useState(false);
+  // Safety: track whether the initial load from REMOTE brought data.
+  // Used to block auto-save if state goes empty unexpectedly (prevents sheet wipes).
+  const [remoteLoadHadData, setRemoteLoadHadData] = useState(false);
 
   // Initial load
   const doRemoteLoad = async () => {
@@ -646,6 +649,11 @@ function App() {
       setPatientDocuments(d.patientDocuments || []);
       setCounters(d.counters || { invoice: 1000, receipt: 2000 });
       setLastBackup(d.lastBackup || null);
+      // Mark that remote load succeeded with data — enables anti-wipe guard
+      const hadData = !!((d.clients && d.clients.length) || (d.invoices && d.invoices.length) ||
+                         (d.receipts && d.receipts.length) || (d.patients && d.patients.length) ||
+                         (d.items && d.items.length) || (d.appointments && d.appointments.length));
+      setRemoteLoadHadData(hadData);
       saveLocalCache(d);
       setSyncStatus('ok');
       setLoaded(true);
@@ -664,6 +672,10 @@ function App() {
         setPatientDocuments(cache.patientDocuments || []);
         setCounters(cache.counters || { invoice: 1000, receipt: 2000 });
         setLastBackup(cache.lastBackup || null);
+        const cacheHadData = !!((cache.clients && cache.clients.length) || (cache.invoices && cache.invoices.length) ||
+                                (cache.receipts && cache.receipts.length) || (cache.patients && cache.patients.length) ||
+                                (cache.items && cache.items.length) || (cache.appointments && cache.appointments.length));
+        setRemoteLoadHadData(cacheHadData);
         setLoaded(true);
       }
       setSyncStatus('error');
@@ -685,7 +697,20 @@ function App() {
   useEffect(() => {
     if (!loaded || needsSetup) return;
     const data = { business, clients, items, invoices, receipts, patients, appointments, patientDocuments, counters, lastBackup };
-    saveLocalCache(data); // always cache immediately
+
+    // ANTI-WIPE GUARD: if the initial load brought data but the current state has ZERO
+    // of everything, something went wrong (bad sync, bad cache, cleared state) — refuse
+    // to save and surface a clear error. User must refresh or restore from backup.
+    const currentlyHasAny = !!(clients.length || invoices.length || receipts.length ||
+                               patients.length || items.length || appointments.length);
+    if (remoteLoadHadData && !currentlyHasAny) {
+      console.error('BLOCKED auto-save: initial load had data but current state is empty (anti-wipe guard).');
+      setSyncStatus('error');
+      setSyncError('⚠ שמירה אוטומטית חסומה — הנתונים נראים ריקים אך בטעינה הראשונית היה מידע. אל תמשיכי לעבוד — רענני את הדף כדי לטעון מחדש מהשרת.');
+      return; // do NOT save; do NOT cache empty state
+    }
+
+    saveLocalCache(data); // always cache immediately (when not blocked)
     const timer = setTimeout(async () => {
       setSyncStatus('saving');
       try {
@@ -699,7 +724,7 @@ function App() {
       }
     }, 1500);
     return () => clearTimeout(timer);
-  }, [business, clients, items, invoices, receipts, patients, appointments, patientDocuments, counters, lastBackup, loaded, needsSetup]);
+  }, [business, clients, items, invoices, receipts, patients, appointments, patientDocuments, counters, lastBackup, loaded, needsSetup, remoteLoadHadData]);
 
   const paidByInvoice = useMemo(() => {
     const map = {};
