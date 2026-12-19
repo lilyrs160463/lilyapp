@@ -2296,7 +2296,7 @@ function CalendarView({ cursor, setCursor, appointments, patients, onApptClick, 
               onClick={() => d && onDayClick(iso)}
               style={{
                 background: 'var(--surface)',
-                minHeight: 80,
+                minHeight: 130,
                 padding: 4,
                 cursor: d ? 'pointer' : 'default',
                 border: isToday ? '2px solid var(--primary)' : 'none',
@@ -2304,7 +2304,7 @@ function CalendarView({ cursor, setCursor, appointments, patients, onApptClick, 
               }}
             >
               {d && (
-                <div style={{ fontSize: 12, fontWeight: isToday ? 600 : 400, color: isToday ? 'var(--primary)' : 'var(--text)', textAlign: 'center', marginBottom: 2 }}>{d}</div>
+                <div style={{ fontSize: 14, fontWeight: isToday ? 600 : 500, color: isToday ? 'var(--primary)' : '#000', textAlign: 'center', marginBottom: 4 }}>{d}</div>
               )}
               {dayAppts.slice(0, 3).map(a => {
                 const st = APPT_STATUS[a.status] || APPT_STATUS.pending;
@@ -2318,11 +2318,12 @@ function CalendarView({ cursor, setCursor, appointments, patients, onApptClick, 
                     title={outOfRange ? `⚠ ${validity.reason}` : ''}
                     style={{
                       background: st.bg,
-                      color: st.color,
-                      fontSize: 10,
-                      padding: '2px 4px',
+                      color: '#000',
+                      fontSize: 16,
+                      fontWeight: 500,
+                      padding: '4px 6px',
                       borderRadius: 3,
-                      marginBottom: 2,
+                      marginBottom: 3,
                       cursor: 'pointer',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
@@ -2336,7 +2337,7 @@ function CalendarView({ cursor, setCursor, appointments, patients, onApptClick, 
                 );
               })}
               {dayAppts.length > 3 && (
-                <div style={{ fontSize: 10, color: 'var(--text-muted)', textAlign: 'center' }}>+{dayAppts.length - 3}</div>
+                <div style={{ fontSize: 14, color: 'var(--text-muted)', textAlign: 'center' }}>+{dayAppts.length - 3}</div>
               )}
             </div>
           );
