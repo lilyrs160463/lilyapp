@@ -1589,24 +1589,31 @@ function PatientDocumentDialog({ patient, clientName, patientDocuments, setPatie
 
   const handleFileUpload = async (file) => {
     if (!file) return;
-    if (file.size > 10 * 1024 * 1024) {
-      setError('הקובץ גדול מדי (מקסימום 10MB)');
-      return;
-    }
     setError('');
     setUploading(true);
     try {
-      const base64 = await fileToBase64(file);
-      const result = await uploadPatientDocument({
-        patientId: patient.id,
-        patientName: patient.name,
-        refNumber: patient.refNumber || '',
-        clientName: clientName,
-        year, month,
-        fileBase64: base64,
-        fileName: file.name,
-        mimeType: file.type || 'application/pdf',
-      });
+      let fileBase64, mimeType, fileSize;
+
+      if (file.type.startsWith('image/')) {
+        // Compress image to fit in a sheet cell
+        const compressed = await compressImageToBase64(file, 35000);
+        fileBase64 = compressed.base64;
+        mimeType = compressed.mimeType;
+        fileSize = compressed.estimatedBytes;
+      } else if (file.type === 'application/pdf') {
+        if (file.size > 35000) {
+          setError(`PDF גדול מדי (${Math.round(file.size / 1024)}KB). מקסימום 35KB. השתמשי בכפתור "סריקה חדשה" שדוחס אוטומטית, או בחרי תמונה.`);
+          setUploading(false);
+          return;
+        }
+        fileBase64 = await fileToBase64(file);
+        mimeType = 'application/pdf';
+        fileSize = file.size;
+      } else {
+        setError('סוג קובץ לא נתמך. יש להעלות תמונה (JPG/PNG) או PDF קטן.');
+        setUploading(false);
+        return;
+      }
 
       // Remove any existing document for this patient + year + month (replace semantics)
       const filtered = patientDocuments.filter(d => !(d.patientId === patient.id && d.year === year && d.month === month));
@@ -1614,14 +1621,14 @@ function PatientDocumentDialog({ patient, clientName, patientDocuments, setPatie
         id: uid(),
         patientId: patient.id,
         year, month,
-        driveFileId: result.driveFileId,
-        fileName: result.fileName,
-        mimeType: result.mimeType,
-        fileSize: result.fileSize,
+        fileBase64,
+        fileName: file.name || `doc-${year}-${String(month).padStart(2, '0')}`,
+        mimeType,
+        fileSize,
         uploadedAt: new Date().toISOString(),
       };
       setPatientDocuments([...filtered, newDoc]);
-      alert(`המסמך הועלה בהצלחה (${monthNames[month - 1]} ${year})`);
+      alert(`המסמך נוסף בהצלחה (${monthNames[month - 1]} ${year}, ${Math.round(fileSize / 1024)}KB)`);
     } catch (err) {
       console.error(err);
       setError(String(err.message || err));
@@ -1630,14 +1637,9 @@ function PatientDocumentDialog({ patient, clientName, patientDocuments, setPatie
     }
   };
 
-  const handleDelete = async (doc) => {
+  const handleDelete = (doc) => {
     if (!confirm(`למחוק את המסמך של ${monthNames[doc.month - 1]} ${doc.year}?`)) return;
-    try {
-      await deletePatientDocument(doc.driveFileId);
-      setPatientDocuments(patientDocuments.filter(d => d.id !== doc.id));
-    } catch (err) {
-      alert('שגיאה במחיקה: ' + (err.message || err));
-    }
+    setPatientDocuments(patientDocuments.filter(d => d.id !== doc.id));
   };
 
   // Add a scanned page from camera
@@ -1670,7 +1672,7 @@ function PatientDocumentDialog({ patient, clientName, patientDocuments, setPatie
     setScanMode(false);
   };
 
-  // Combine scanned images into one PDF, then upload
+  // Combine scanned images into one compressed PDF (fits in Sheet cell)
   const finishScan = async () => {
     if (!window.PDFLib) { setError('ספריית PDF לא נטענה'); return; }
     if (scanPages.length === 0) { setError('לא נסרקו דפים'); return; }
@@ -1680,17 +1682,20 @@ function PatientDocumentDialog({ patient, clientName, patientDocuments, setPatie
       const { PDFDocument } = PDFLib;
       const pdf = await PDFDocument.create();
 
-      for (const page of scanPages) {
-        let image;
-        if (page.mimeType.includes('png')) {
-          image = await pdf.embedPng(page.bytes);
-        } else {
-          // Treat anything else (jpeg, heic from iPhone) as jpg — iPhone outputs jpg when capture is used
-          image = await pdf.embedJpg(page.bytes);
-        }
-        // Scale to A4-ish (keeping aspect)
-        const maxWidth = 595;  // A4 width in points at 72dpi
-        const maxHeight = 842; // A4 height
+      // Budget: ~35KB total → per page budget
+      const perPageBudget = Math.max(10000, Math.floor(30000 / scanPages.length));
+
+      for (let i = 0; i < scanPages.length; i++) {
+        const page = scanPages[i];
+        // Re-compress to fit budget
+        // Convert existing bytes back to a File-ish Blob first
+        const blob = new Blob([page.bytes], { type: page.mimeType });
+        const compressed = await compressImageToBase64(blob, perPageBudget);
+        const jpgBytes = base64ToBytes(compressed.base64);
+
+        const image = await pdf.embedJpg(jpgBytes);
+        const maxWidth = 595;
+        const maxHeight = 842;
         let w = image.width, h = image.height;
         const ratio = Math.min(maxWidth / w, maxHeight / h, 1);
         w = w * ratio; h = h * ratio;
@@ -1699,39 +1704,33 @@ function PatientDocumentDialog({ patient, clientName, patientDocuments, setPatie
       }
 
       const pdfBytes = await pdf.save();
-      // pdf-lib returns Uint8Array; convert to base64
       let bin = '';
       for (let i = 0; i < pdfBytes.length; i++) bin += String.fromCharCode(pdfBytes[i]);
       const base64 = btoa(bin);
+      const sizeBytes = pdfBytes.length;
 
-      const result = await uploadPatientDocument({
-        patientId: patient.id,
-        patientName: patient.name,
-        refNumber: patient.refNumber || '',
-        clientName: clientName,
-        year, month,
-        fileBase64: base64,
-        fileName: `scan-${year}-${String(month).padStart(2, '0')}.pdf`,
-        mimeType: 'application/pdf',
-      });
+      if (sizeBytes > 40000) {
+        setError(`ה-PDF גדול מדי (${Math.round(sizeBytes / 1024)}KB). נסי פחות עמודים או צלמי שוב בתאורה טובה יותר.`);
+        setUploading(false);
+        return;
+      }
 
       const filtered = patientDocuments.filter(d => !(d.patientId === patient.id && d.year === year && d.month === month));
       const newDoc = {
         id: uid(),
         patientId: patient.id,
         year, month,
-        driveFileId: result.driveFileId,
-        fileName: result.fileName,
-        mimeType: result.mimeType,
-        fileSize: result.fileSize,
+        fileBase64: base64,
+        fileName: `scan-${year}-${String(month).padStart(2, '0')}.pdf`,
+        mimeType: 'application/pdf',
+        fileSize: sizeBytes,
         uploadedAt: new Date().toISOString(),
       };
       setPatientDocuments([...filtered, newDoc]);
 
-      // Reset scan state
       setScanPages([]);
       setScanMode(false);
-      alert(`הסריקה הועלתה בהצלחה (${scanPages.length} עמודים, ${monthNames[month - 1]} ${year})`);
+      alert(`הסריקה נוספה בהצלחה (${scanPages.length} עמודים, ${Math.round(sizeBytes / 1024)}KB)`);
     } catch (err) {
       console.error(err);
       setError(String(err.message || err));
@@ -1740,12 +1739,10 @@ function PatientDocumentDialog({ patient, clientName, patientDocuments, setPatie
     }
   };
 
-  const handleView = async (doc) => {
+  const handleView = (doc) => {
     try {
-      const data = await fetchPatientDocument(doc.driveFileId);
-      // Open in a new tab as a blob URL
-      const bytes = base64ToBytes(data.fileBase64);
-      const blob = new Blob([bytes], { type: data.mimeType });
+      const bytes = base64ToBytes(doc.fileBase64);
+      const blob = new Blob([bytes], { type: doc.mimeType });
       const url = URL.createObjectURL(blob);
       window.open(url, '_blank');
       setTimeout(() => URL.revokeObjectURL(url), 60000);
@@ -2443,10 +2440,9 @@ function MonthlyInvoiceDialog({ client, patients, appointments, setAppointments,
 
       for (const r of summary) {
         const doc = docsByPatient[r.patientId];
-        if (!doc) continue;
-        const data = await fetchPatientDocument(doc.driveFileId);
-        const bytes = base64ToBytes(data.fileBase64);
-        const mime = (data.mimeType || '').toLowerCase();
+        if (!doc || !doc.fileBase64) continue;
+        const bytes = base64ToBytes(doc.fileBase64);
+        const mime = (doc.mimeType || '').toLowerCase();
 
         if (mime === 'application/pdf' || doc.fileName?.toLowerCase().endsWith('.pdf')) {
           const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
@@ -2461,7 +2457,6 @@ function MonthlyInvoiceDialog({ client, patients, appointments, setAppointments,
           const page = merged.addPage([image.width, image.height]);
           page.drawImage(image, { x: 0, y: 0, width: image.width, height: image.height });
         } else {
-          // Unknown type — try as PDF
           try {
             const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
             const copiedPages = await merged.copyPages(src, src.getPageIndices());
@@ -3503,52 +3498,10 @@ async function renderPdfBase64(element, filename) {
   }
 }
 
-// ============ Patient documents via backend ============
-async function uploadPatientDocument({ patientId, patientName, refNumber, clientName, year, month, fileBase64, fileName, mimeType }) {
-  const cfg = loadConfig();
-  if (!cfg || !cfg.url || !cfg.secret) throw new Error('אין הגדרות סנכרון');
-  const res = await fetch(cfg.url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({
-      action: 'uploadDocument',
-      secret: cfg.secret,
-      patientId, patientName, refNumber, clientName, year, month, fileBase64, fileName, mimeType,
-    }),
-  });
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  const json = await res.json();
-  if (!json.ok) throw new Error(json.error || 'Upload failed');
-  return json;
-}
-
-async function fetchPatientDocument(driveFileId) {
-  const cfg = loadConfig();
-  if (!cfg || !cfg.url || !cfg.secret) throw new Error('אין הגדרות סנכרון');
-  const res = await fetch(cfg.url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action: 'getDocument', secret: cfg.secret, driveFileId }),
-  });
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  const json = await res.json();
-  if (!json.ok) throw new Error(json.error || 'Download failed');
-  return json;
-}
-
-async function deletePatientDocument(driveFileId) {
-  const cfg = loadConfig();
-  if (!cfg || !cfg.url || !cfg.secret) throw new Error('אין הגדרות סנכרון');
-  const res = await fetch(cfg.url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action: 'deleteDocument', secret: cfg.secret, driveFileId }),
-  });
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  const json = await res.json();
-  if (!json.ok) throw new Error(json.error || 'Delete failed');
-  return json;
-}
+// ============ Patient documents — stored in Sheet ============
+// No backend calls needed; docs flow through the regular save/load sync.
+// Each stored document carries fileBase64 inline, so we compress to fit a
+// single Sheet cell (~50,000 chars limit, ~37KB binary).
 
 // Convert file to base64 (strips the "data:xxx;base64," prefix)
 function fileToBase64(file) {
@@ -3562,6 +3515,65 @@ function fileToBase64(file) {
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
+}
+
+// Compress an image file (or canvas) to a target base64 string size.
+// Uses iterative quality reduction until under maxBytes.
+async function compressImageToBase64(file, maxBytes = 35000) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const canvas = document.createElement('canvas');
+      // Scale down if very large (max 1600 longest side)
+      let { width: w, height: h } = img;
+      const maxSide = 1600;
+      if (Math.max(w, h) > maxSide) {
+        const s = maxSide / Math.max(w, h);
+        w = Math.round(w * s); h = Math.round(h * s);
+      }
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+
+      // Try quality levels and sizes until under limit
+      const tryCompress = (quality, scale) => {
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = Math.round(w * scale);
+        outCanvas.height = Math.round(h * scale);
+        outCanvas.getContext('2d').drawImage(canvas, 0, 0, outCanvas.width, outCanvas.height);
+        const dataUrl = outCanvas.toDataURL('image/jpeg', quality);
+        return dataUrl.split(',')[1];
+      };
+
+      const attempts = [
+        [0.8, 1.0], [0.7, 1.0], [0.6, 1.0], [0.5, 1.0], [0.4, 1.0],
+        [0.6, 0.75], [0.5, 0.75], [0.4, 0.75],
+        [0.5, 0.5], [0.4, 0.5], [0.3, 0.5],
+      ];
+      for (const [q, s] of attempts) {
+        const b64 = tryCompress(q, s);
+        // base64 chars * 0.75 = bytes
+        if (b64.length * 0.75 <= maxBytes) {
+          resolve({ base64: b64, mimeType: 'image/jpeg', estimatedBytes: Math.round(b64.length * 0.75) });
+          return;
+        }
+      }
+      // Last attempt — accept whatever we got at most-compressed
+      const b64 = tryCompress(0.3, 0.4);
+      resolve({ base64: b64, mimeType: 'image/jpeg', estimatedBytes: Math.round(b64.length * 0.75) });
+    };
+    img.onerror = (e) => { URL.revokeObjectURL(url); reject(new Error('Image load failed')); };
+    img.src = url;
+  });
+}
+
+// Base64 → data URL for display
+function base64ToDataUrl(base64, mimeType) {
+  return `data:${mimeType || 'application/octet-stream'};base64,${base64}`;
 }
 
 // Base64 → Uint8Array for pdf-lib
