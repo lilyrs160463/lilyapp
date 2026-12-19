@@ -46,12 +46,44 @@
     margin: 0;
     font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
     background: var(--bg);
-    color: var(--text);
+    color: #000;
     direction: rtl;
     min-height: 100vh;
+    font-size: 16px;
   }
   #root { max-width: 1100px; margin: 0 auto; padding: 1.25rem; }
   h1, h2, h3 { margin: 0; font-weight: 500; }
+
+  /* Global: force all text within the app to 16px black for readability */
+  #root, #root * {
+    font-size: 16px !important;
+    color: #000 !important;
+  }
+  /* Preserve specific visual elements */
+  #root button.primary { color: #fff !important; }
+  #root button.danger-btn { color: var(--danger) !important; }
+  #root h1 { font-size: 20px !important; }
+  #root h2 { font-size: 18px !important; }
+  #root h3 { font-size: 16px !important; font-weight: 600; }
+  #root .badge { font-size: 14px !important; }
+  /* Print preview (paper documents) — preserve their internal sizing */
+  #root .paper-doc, #root .paper-doc * {
+    font-size: revert !important;
+    color: revert !important;
+  }
+  #root .paper-biz-name { font-size: 24px !important; color: #2a4d3a !important; }
+  #root .paper-biz-sub { font-size: 13px !important; color: #666 !important; }
+  #root .paper-biz-details, #root .paper-biz-details * { font-size: 12px !important; color: #444 !important; }
+  #root .paper-title { font-size: 22px !important; color: #111 !important; }
+  #root .paper-meta, #root .paper-meta * { font-size: 13px !important; color: #555 !important; }
+  #root .paper-client-box, #root .paper-client-box * { font-size: 13px !important; color: #111 !important; }
+  #root .paper-client-label { font-size: 11px !important; color: #666 !important; }
+  #root .paper-subject { font-size: 15px !important; color: #111 !important; }
+  #root .paper-table, #root .paper-table * { font-size: 13px !important; color: #111 !important; }
+  #root .paper-totals-box, #root .paper-totals-box * { font-size: 16px !important; color: #fff !important; }
+  #root .paper-pay-summary, #root .paper-pay-summary * { font-size: 13px !important; color: #111 !important; }
+  #root .paper-receipt-amount { font-size: 28px !important; color: #2a4d3a !important; }
+  #root .paper-footer { font-size: 11px !important; color: #888 !important; }
   button {
     font-family: inherit;
     font-size: 14px;
