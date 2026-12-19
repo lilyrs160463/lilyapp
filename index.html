@@ -1554,6 +1554,8 @@ function PatientDocumentDialog({ patient, clientName, patientDocuments, setPatie
   const [month, setMonth] = useState(today.getMonth() + 1); // 1-12
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
+  const [scanMode, setScanMode] = useState(false);
+  const [scanPages, setScanPages] = useState([]); // array of { dataUrl, bytes, mimeType }
   const monthNames = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 
   const patientDocs = useMemo(() =>
@@ -1613,6 +1615,106 @@ function PatientDocumentDialog({ patient, clientName, patientDocuments, setPatie
     }
   };
 
+  // Add a scanned page from camera
+  const handleScanPage = async (file) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { setError('הקובץ אינו תמונה'); return; }
+    setError('');
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const base64 = dataUrl.split(',')[1];
+      const bytes = base64ToBytes(base64);
+      setScanPages(prev => [...prev, { dataUrl, bytes, mimeType: file.type }]);
+    } catch (err) {
+      setError(String(err.message || err));
+    }
+  };
+
+  const removeScanPage = (index) => {
+    setScanPages(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const cancelScan = () => {
+    if (scanPages.length > 0 && !confirm('לבטל את הסריקה? כל הדפים שצולמו יימחקו.')) return;
+    setScanPages([]);
+    setScanMode(false);
+  };
+
+  // Combine scanned images into one PDF, then upload
+  const finishScan = async () => {
+    if (!window.PDFLib) { setError('ספריית PDF לא נטענה'); return; }
+    if (scanPages.length === 0) { setError('לא נסרקו דפים'); return; }
+    setError('');
+    setUploading(true);
+    try {
+      const { PDFDocument } = PDFLib;
+      const pdf = await PDFDocument.create();
+
+      for (const page of scanPages) {
+        let image;
+        if (page.mimeType.includes('png')) {
+          image = await pdf.embedPng(page.bytes);
+        } else {
+          // Treat anything else (jpeg, heic from iPhone) as jpg — iPhone outputs jpg when capture is used
+          image = await pdf.embedJpg(page.bytes);
+        }
+        // Scale to A4-ish (keeping aspect)
+        const maxWidth = 595;  // A4 width in points at 72dpi
+        const maxHeight = 842; // A4 height
+        let w = image.width, h = image.height;
+        const ratio = Math.min(maxWidth / w, maxHeight / h, 1);
+        w = w * ratio; h = h * ratio;
+        const pdfPage = pdf.addPage([w, h]);
+        pdfPage.drawImage(image, { x: 0, y: 0, width: w, height: h });
+      }
+
+      const pdfBytes = await pdf.save();
+      // pdf-lib returns Uint8Array; convert to base64
+      let bin = '';
+      for (let i = 0; i < pdfBytes.length; i++) bin += String.fromCharCode(pdfBytes[i]);
+      const base64 = btoa(bin);
+
+      const result = await uploadPatientDocument({
+        patientId: patient.id,
+        patientName: patient.name,
+        refNumber: patient.refNumber || '',
+        clientName: clientName,
+        year, month,
+        fileBase64: base64,
+        fileName: `scan-${year}-${String(month).padStart(2, '0')}.pdf`,
+        mimeType: 'application/pdf',
+      });
+
+      const filtered = patientDocuments.filter(d => !(d.patientId === patient.id && d.year === year && d.month === month));
+      const newDoc = {
+        id: uid(),
+        patientId: patient.id,
+        year, month,
+        driveFileId: result.driveFileId,
+        fileName: result.fileName,
+        mimeType: result.mimeType,
+        fileSize: result.fileSize,
+        uploadedAt: new Date().toISOString(),
+      };
+      setPatientDocuments([...filtered, newDoc]);
+
+      // Reset scan state
+      setScanPages([]);
+      setScanMode(false);
+      alert(`הסריקה הועלתה בהצלחה (${scanPages.length} עמודים, ${monthNames[month - 1]} ${year})`);
+    } catch (err) {
+      console.error(err);
+      setError(String(err.message || err));
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const handleView = async (doc) => {
     try {
       const data = await fetchPatientDocument(doc.driveFileId);
@@ -1645,14 +1747,84 @@ function PatientDocumentDialog({ patient, clientName, patientDocuments, setPatie
         </Field>
       </div>
 
-      <Field label="בחירת קובץ (PDF, JPG, PNG)">
-        <input
-          type="file"
-          accept="application/pdf,image/*"
-          disabled={uploading}
-          onChange={(e) => handleFileUpload(e.target.files[0])}
-        />
-      </Field>
+      {!scanMode && (
+        <>
+          <Field label="בחירת קובץ קיים (PDF, JPG, PNG)">
+            <input
+              type="file"
+              accept="application/pdf,image/*"
+              disabled={uploading}
+              onChange={(e) => handleFileUpload(e.target.files[0])}
+            />
+          </Field>
+          <div style={{ textAlign: 'center', margin: '10px 0', color: 'var(--text-faint)', fontSize: 12 }}>— או —</div>
+          <button onClick={() => setScanMode(true)} disabled={uploading} style={{ width: '100%', padding: '12px' }}>
+            📷 סריקה חדשה (צילום עמוד אחר עמוד)
+          </button>
+        </>
+      )}
+
+      {scanMode && (
+        <div style={{ background: 'var(--surface-2)', padding: 12, borderRadius: 'var(--radius)', marginBottom: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <strong style={{ fontSize: 14 }}>סריקה — {scanPages.length} עמודים</strong>
+            <button onClick={cancelScan} disabled={uploading} style={{ fontSize: 12, padding: '4px 10px' }}>
+              <IconX size={12} /> ביטול
+            </button>
+          </div>
+
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 10, lineHeight: 1.6 }}>
+            צלמי כל עמוד של הטופס בנפרד. אחרי כל צילום תתווסף תמונה. בסיום לחצי "סיום וקבלת PDF".
+          </div>
+
+          {scanPages.length > 0 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+              {scanPages.map((p, i) => (
+                <div key={i} style={{ position: 'relative', border: '1px solid var(--border)', borderRadius: 4, overflow: 'hidden', background: '#fff' }}>
+                  <img src={p.dataUrl} alt={`page ${i + 1}`} style={{ width: 70, height: 90, objectFit: 'cover', display: 'block' }} />
+                  <div style={{ position: 'absolute', top: 2, right: 2, background: 'rgba(0,0,0,0.6)', color: 'white', fontSize: 10, padding: '1px 5px', borderRadius: 2 }}>{i + 1}</div>
+                  <button
+                    onClick={() => removeScanPage(i)}
+                    disabled={uploading}
+                    style={{ position: 'absolute', top: 2, left: 2, width: 18, height: 18, padding: 0, border: 'none', background: 'rgba(163,45,45,0.9)', color: 'white', borderRadius: 2, fontSize: 10, cursor: 'pointer' }}
+                    title="הסרה"
+                  >×</button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <label style={{ display: 'block', marginBottom: 8 }}>
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              disabled={uploading}
+              onChange={(e) => { handleScanPage(e.target.files[0]); e.target.value = ''; }}
+              style={{ display: 'none' }}
+              id="scan-camera-input"
+            />
+            <button
+              onClick={() => document.getElementById('scan-camera-input').click()}
+              disabled={uploading}
+              style={{ width: '100%', padding: 10, background: 'var(--primary-light)', color: 'var(--primary-text)', border: '1px solid var(--primary)' }}
+            >
+              📷 {scanPages.length === 0 ? 'צלמי עמוד ראשון' : 'צלמי עמוד נוסף'}
+            </button>
+          </label>
+
+          {scanPages.length > 0 && (
+            <button
+              onClick={finishScan}
+              disabled={uploading}
+              className="primary"
+              style={{ width: '100%', padding: 10, marginTop: 6 }}
+            >
+              <IconCheck size={14} /> {uploading ? 'יוצר PDF ומעלה...' : `סיום וקבלת PDF (${scanPages.length} עמודים)`}
+            </button>
+          )}
+        </div>
+      )}
 
       {uploading && (
         <div style={{ background: 'var(--info-bg)', color: 'var(--info-text)', padding: '10px 12px', borderRadius: 'var(--radius)', fontSize: 13, marginBottom: 12 }}>
